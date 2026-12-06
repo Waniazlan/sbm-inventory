@@ -21,6 +21,20 @@ class StockCosts
         }
     }
 
+    /**
+     * Unit cost the next FIFO stock-out would take, for callers that snapshot cost before stock moves.
+     * Frozen quantities are skipped like plan() does; with no stock left it falls back to the latest
+     * batch, then to the item's standard cost when the item has no batch history at all.
+     */
+    public function nextUnitCost(Item $item, array $frozen = []): int
+    {
+        $batches = $item->batches()->where('remaining_quantity', '>', 0)->orderBy('id')->get(['id', 'unit_cost', 'remaining_quantity']);
+        $batch = $batches->first(fn ($b) => $b->remaining_quantity > ($frozen[$b->id] ?? 0)) ?? $batches->first();
+        $cost = $batch?->unit_cost ?? $item->batches()->orderByDesc('id')->value('unit_cost');
+
+        return (int) ($cost ?? $item->cost);
+    }
+
     private function opening(Item $item, int $quantity): void
     {
         StockBatch::create(['item_id' => $item->id, 'supplier_id' => $item->supplier_id, 'reference' => 'Opening stock without receipt history', 'cost_source' => 'opening_standard_cost', 'unit_cost' => $item->cost, 'quantity' => $quantity, 'remaining_quantity' => $quantity, 'received_at' => $item->created_at ?? now()]);

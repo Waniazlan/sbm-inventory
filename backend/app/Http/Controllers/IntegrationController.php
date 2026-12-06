@@ -8,6 +8,7 @@ use App\Models\Operation;
 use App\Models\StockBatch;
 use App\Services\Ledger;
 use App\Services\StockAvailability;
+use App\Services\StockCosts;
 use App\Services\UnitSerials;
 use Illuminate\Http\Request;
 
@@ -15,7 +16,11 @@ class IntegrationController
 {
     private function product(Item $i)
     {
-        return ['id' => (string) $i->id, 'name' => $i->name, 'sku' => $i->sku, 'brand' => $i->brand, 'model' => $i->phoneModels->map(fn ($m) => $m->brand.' '.$m->name)->implode(', '), 'category' => $i->category->name, 'price' => $i->price, 'cost' => $i->cost, 'warranty_days' => $i->warranty_days, 'stock' => StockAvailability::available($i), 'on_hand_stock' => $i->stock, 'frozen_stock' => StockAvailability::reserved($i), 'barcode' => $i->barcode, 'serial_tracking' => $i->serial_tracking, 'compatibility' => $i->phoneModels];
+        $frozen = StockAvailability::reservedByBatch($i->id);
+        $reserved = array_sum($frozen);
+
+        // Cost is the receipt batch a sale would consume next; the item's standard cost is only a fallback.
+        return ['id' => (string) $i->id, 'name' => $i->name, 'sku' => $i->sku, 'brand' => $i->brand, 'model' => $i->phoneModels->map(fn ($m) => $m->brand.' '.$m->name)->implode(', '), 'category' => $i->category->name, 'price' => $i->price, 'cost' => app(StockCosts::class)->nextUnitCost($i, $frozen), 'warranty_days' => $i->warranty_days, 'stock' => $i->stock - $reserved, 'on_hand_stock' => $i->stock, 'frozen_stock' => $reserved, 'barcode' => $i->barcode, 'serial_tracking' => $i->serial_tracking, 'compatibility' => $i->phoneModels];
     }
 
     public function products(Request $r)

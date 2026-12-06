@@ -190,6 +190,21 @@ class InventoryTest extends TestCase
         $this->postJson('/api/v1/items', $d)->assertUnprocessable();
     }
 
+    public function test_search_matches_every_word_in_any_order_across_fields()
+    {
+        $realme = PhoneModel::create(['brand' => 'Realme', 'name' => 'C65']);
+        $lcd = Item::create(['sku' => 'LCD-RM', 'name' => 'LCD REALME 12X-5G/C65-4G,5G/C63-5G/N65/OPPO A60-4G,5G/A80/A3X/K12X/A3PRO/A5X-4G,5G', 'category_id' => $this->item->category_id, 'cost' => 1000, 'price' => 2000, 'minimum_stock' => 1]);
+        $lcd->phoneModels()->attach($realme);
+        Item::create(['sku' => 'LCD-OTHER', 'name' => 'LCD REALME 11-4G', 'category_id' => $this->item->category_id, 'cost' => 1000, 'price' => 2000, 'minimum_stock' => 1]);
+
+        foreach (['lcd realme c65-4g', 'C65-4G   lcd', 'oppo a3x', 'lcd realme 12x'] as $search) {
+            $this->getJson('/api/v1/items?search='.rawurlencode($search))->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $lcd->id);
+        }
+        $this->getJson('/api/v1/items?search='.rawurlencode('realme lcd'))->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/v1/items?search='.rawurlencode('lcd realme c99'))->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/items?search='.rawurlencode('lcd realme %'))->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_reports_and_low_stock()
     {
         $this->getJson('/api/v1/items?status=low')->assertJsonCount(1, 'data');

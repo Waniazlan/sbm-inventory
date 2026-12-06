@@ -12,14 +12,22 @@ class EnsureSsoSession
 {
     public function handle(Request $request, Closure $next)
     {
+        $central = app(CentralSession::class);
+        $passwordLogin = $request->isMethod('POST') && $request->is('api/v1/auth/login');
         if (! $request->hasSession() || ! ($session = $request->session()->get('sbm_sso'))) {
+            // A deactivated account, or a password session from before portal-only sign-in was switched on,
+            // ends at its next request.
+            if ($request->hasSession() && ! $passwordLogin && ($user = Auth::guard('web')->user())
+                && ($user->getAttribute('active') === false || $central->passwordLoginBlocked($user))) {
+                return $this->expired($request);
+            }
+
             return $next($request);
         }
         // Password authentication may deliberately replace an SSO session.
-        if ($request->isMethod('POST') && $request->is('api/v1/auth/login')) {
+        if ($passwordLogin) {
             return $next($request);
         }
-        $central = app(CentralSession::class);
         $link = AccountLink::find($session['link_id'] ?? 0);
         $user = $link ? $central->localUser($link) : null;
         if (! $central->configured() || ! $user || (string) $user->getAuthIdentifier() !== (string) Auth::guard('web')->id()

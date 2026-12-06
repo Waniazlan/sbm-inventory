@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -29,6 +30,8 @@ class SsoClientTest extends TestCase
     private const SUBJECT = 'portal-admin-immutable-id';
 
     private const TOKEN = 'sso-test-access-token-never-a-real-credential';
+
+    private const SYNC_SECRET = 'sso-test-sync-secret-0123456789abcdef0123456789';
 
     private User $admin;
 
@@ -390,6 +393,243 @@ class SsoClientTest extends TestCase
         $this->signInWithClaims(['email' => $this->admin->email, 'email_verified' => true]);
         $this->assertGuest('web');
         $this->assertDatabaseMissing('sso_account_links', ['subject' => self::SUBJECT]);
+    }
+
+    private function pushBody(array $overrides = []): string
+    {
+        return json_encode(['sub' => self::SUBJECT, 'email' => $this->admin->email, 'email_verified' => true,
+            'password_hash' => Hash::make('portal-password'), 'issued_at' => (int) floor(microtime(true) * 1000), ...$overrides]);
+    }
+
+    private function push(string $body, string $secret = self::SYNC_SECRET, string $path = '/auth/sso/password')
+    {
+        return $this->call('POST', $path, [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_SBM_SIGNATURE' => hash_hmac('sha256', $body, $secret),
+        ], $body);
+    }
+
+    public function test_signed_password_push_updates_the_linked_account_once_and_rejects_replays(): void
+    {
+        config(['sbm-sso.sync_secret' => self::SYNC_SECRET]);
+        $link = $this->link();
+        $this->admin->forceFill(['remember_token' => 'remembered-with-old-password'])->save();
+        $body = $this->pushBody();
+
+        $this->push($body)->assertOk()->assertJsonPath('status', 'updated');
+        $admin = $this->admin->fresh();
+        $this->assertTrue(Hash::check('portal-password', $admin->password));
+        $this->assertNotSame('remembered-with-old-password', $admin->remember_token);
+        $this->assertSame(json_decode($body, true)['issued_at'], $link->fresh()->password_synced_at);
+
+        // The same message, or one issued before the last applied change, never rolls the password back.
+        $this->push($body)->assertStatus(409)->assertJsonPath('status', 'stale');
+        $older = $this->pushBody(['password_hash' => Hash::make('older-password'), 'issued_at' => json_decode($body, true)['issued_at'] - 1000]);
+        $this->push($older)->assertStatus(409);
+        $this->assertTrue(Hash::check('portal-password', $this->admin->fresh()->password));
+        Http::assertNothingSent();
+    }
+
+    public function test_password_push_requires_a_valid_signature_fresh_timestamp_and_compatible_hash(): void
+    {
+        config(['sbm-sso.sync_secret' => self::SYNC_SECRET]);
+        $this->link();
+        $body = $this->pushBody();
+
+        $this->push($body, 'another-secret-0123456789abcdef0123456789abcdef')->assertUnauthorized();
+        $this->call('POST', '/auth/sso/password', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_SBM_SIGNATURE' => hash_hmac('sha256', $body, self::SYNC_SECRET)], str_replace('true', 'false', $body))->assertUnauthorized();
+        $this->push($this->pushBody(['issued_at' => (int) floor(microtime(true) * 1000) - 600_000]))->assertUnprocessable();
+        $this->push($this->pushBody(['issued_at' => (string) floor(microtime(true) * 1000)]))->assertUnprocessable();
+        $this->push($this->pushBody(['password_hash' => 'portal-password']))->assertUnprocessable();
+        // A hash this app could not have produced (cost above its configured rounds) is refused.
+        $this->push($this->pushBody(['password_hash' => '$2y$31$'.substr(Hash::make('x'), 7)]))->assertUnprocessable();
+        $this->push($this->pushBody(['sub' => '']))->assertUnprocessable();
+        $this->assertTrue(Hash::check('sso-test-password', $this->admin->fresh()->password));
+    }
+
+    public function test_password_push_is_unavailable_without_a_long_shared_secret_or_sso_configuration(): void
+    {
+        $this->link();
+        $this->push($this->pushBody(), '')->assertNotFound();
+        config(['sbm-sso.sync_secret' => 'too-short']);
+        $this->push($this->pushBody(), 'too-short')->assertNotFound();
+        config(['sbm-sso.sync_secret' => self::SYNC_SECRET, 'sbm-sso.enabled' => false]);
+        $this->push($this->pushBody())->assertNotFound();
+        $this->assertTrue(Hash::check('sso-test-password', $this->admin->fresh()->password));
+    }
+
+    public function test_password_push_links_a_verified_staff_email_only_under_the_auto_link_rules(): void
+    {
+        config(['sbm-sso.sync_secret' => self::SYNC_SECRET]);
+        $staff = $this->createUser(['email' => 'Staff@Example.test', 'role' => 'cashier']);
+        $body = fn (array $overrides = []) => $this->pushBody(['email' => 'staff@example.test', ...$overrides]);
+
+        $this->push($body())->assertStatus(202)->assertJsonPath('status', 'not_linked');
+        $this->autoLinkConfig();
+        $this->push($body(['email_verified' => false]))->assertStatus(202);
+        $this->assertDatabaseCount('sso_account_links', 0);
+
+        $this->push($body())->assertOk()->assertJsonPath('status', 'updated');
+        $this->assertDatabaseHas('sso_account_links', ['subject' => self::SUBJECT, 'user_id' => $staff->id, 'application_id' => 17]);
+        $this->assertTrue(Hash::check('portal-password', $staff->fresh()->password));
+        $this->assertTrue(Hash::check('sso-test-password', $this->admin->fresh()->password));
+    }
+
+    public function test_portal_linked_staff_cannot_use_the_password_form_when_blocking_is_enabled(): void
+    {
+        $this->autoLinkConfig();
+        config(['sbm-sso.block_password_login' => true]);
+        $this->link();
+        $linked = $this->createUser(['email' => 'linked@example.test', 'role' => 'cashier']);
+        AccountLink::create(['issuer' => self::ISSUER, 'subject' => 'linked-staff', 'application_id' => 17, 'branch_id' => 29, 'user_id' => $linked->id, 'local_shop_id' => $this->shopId]);
+        $unlinked = $this->createUser(['email' => 'unlinked@example.test', 'role' => 'cashier']);
+
+        $this->postJson('/api/v1/auth/login', ['email' => $linked->email, 'password' => 'sso-test-password'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['email' => CentralSession::PORTAL_ONLY_MESSAGE]);
+        $this->assertGuest('web');
+        // Wrong passwords keep the normal error, so the form does not reveal which accounts are linked.
+        $this->postJson('/api/v1/auth/login', ['email' => $linked->email, 'password' => 'wrong-password'])
+            ->assertUnprocessable()->assertJsonMissing(['message' => CentralSession::PORTAL_ONLY_MESSAGE]);
+        $this->postJson('/api/v1/auth/login', ['email' => $unlinked->email, 'password' => 'sso-test-password'])->assertOk();
+        $this->assertAuthenticatedAs($unlinked, 'web');
+        // A linked local administrator keeps the password form for emergencies.
+        $this->postJson('/api/v1/auth/login', ['email' => $this->admin->email, 'password' => 'sso-test-password'])->assertOk();
+        $this->assertAuthenticatedAs($this->admin, 'web');
+        Http::assertNothingSent();
+    }
+
+    public function test_blocking_ends_existing_password_sessions_of_linked_staff_but_not_administrators(): void
+    {
+        $this->autoLinkConfig();
+        $this->link();
+        $linked = $this->createUser(['email' => 'linked@example.test', 'role' => 'cashier']);
+        AccountLink::create(['issuer' => self::ISSUER, 'subject' => 'linked-staff', 'application_id' => 17, 'branch_id' => 29, 'user_id' => $linked->id, 'local_shop_id' => $this->shopId]);
+
+        $this->actingAs($linked, 'web')->getJson('/api/v1/auth/me')->assertOk();
+        config(['sbm-sso.block_password_login' => true]);
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->assertGuest('web');
+        $this->actingAs($this->admin, 'web')->getJson('/api/v1/auth/me')->assertOk();
+        Http::assertNothingSent();
+    }
+
+    private function provisionConfig(): void
+    {
+        config(['sbm-sso.sync_secret' => self::SYNC_SECRET, 'sbm-sso.local_roles' => ['admin', 'cashier']]);
+    }
+
+    private function provision(array $payload, int $offsetMs = 0)
+    {
+        return $this->push(json_encode([...$payload, 'issued_at' => (int) floor(microtime(true) * 1000) + $offsetMs]), path: '/auth/sso/provision');
+    }
+
+    private function upsert(array $overrides = []): array
+    {
+        return ['action' => 'upsert', 'sub' => 'portal-staff-7', 'name' => 'New Staff', 'email' => 'New@Example.test', 'email_verified' => true,
+            'role' => 'cashier', 'password_hash' => Hash::make('portal-password'), ...$overrides];
+    }
+
+    public function test_provisioning_reports_roles_and_creates_an_account_with_the_portal_role_and_password(): void
+    {
+        $this->provisionConfig();
+        $this->provision(['action' => 'describe'])->assertOk()->assertExactJson(['status' => 'ok', 'roles' => ['admin', 'cashier']]);
+
+        $this->provision($this->upsert())->assertCreated()->assertJsonPath('status', 'created')->assertJsonPath('role', 'cashier');
+        $user = User::where('email', 'new@example.test')->firstOrFail();
+        $this->assertSame(['New Staff', 'cashier', true], [$user->name, $user->role, (bool) $user->active]);
+        $this->assertTrue(Hash::check('portal-password', $user->password));
+        if ($this->shopId !== null) {
+            $this->assertSame($this->shopId, (int) $user->shop_id);
+        }
+        $this->assertDatabaseHas('sso_account_links', ['subject' => 'portal-staff-7', 'user_id' => $user->id, 'application_id' => 17, 'local_shop_id' => $this->shopId]);
+        Http::assertNothingSent();
+    }
+
+    public function test_provisioning_links_and_reactivates_an_existing_account_and_keeps_its_role_when_none_is_sent(): void
+    {
+        $this->provisionConfig();
+        $staff = $this->createUser(['email' => 'new@example.test', 'role' => 'cashier', 'active' => false, 'remember_token' => 'old-remember']);
+
+        $this->provision($this->upsert(['name' => 'Renamed', 'role' => 'admin']))->assertOk()->assertJsonPath('status', 'updated');
+        $staff->refresh();
+        $this->assertSame(['Renamed', 'admin', true], [$staff->name, $staff->role, (bool) $staff->active]);
+        $this->assertTrue(Hash::check('portal-password', $staff->password));
+        $this->assertNotSame('old-remember', $staff->remember_token);
+        $this->assertSame(1, User::where('email', 'new@example.test')->count());
+
+        $this->provision($this->upsert(['role' => null]), 1000)->assertOk()->assertJsonPath('role', 'admin');
+        // A replayed or older call never undoes a newer one.
+        $this->provision($this->upsert(['role' => 'cashier']), -60_000)->assertStatus(409)->assertJsonPath('status', 'stale');
+        $this->assertSame('admin', $staff->fresh()->role);
+    }
+
+    public function test_provisioning_refuses_unverified_emails_unknown_or_missing_roles_and_conflicting_accounts(): void
+    {
+        $this->provisionConfig();
+        $this->link();
+
+        $this->provision($this->upsert(['email_verified' => false]))->assertUnprocessable()->assertJsonPath('status', 'unverified');
+        $this->provision($this->upsert(['role' => null]))->assertUnprocessable()->assertJsonPath('status', 'role_required');
+        $this->provision($this->upsert(['role' => 'manager']))->assertUnprocessable()->assertJsonPath('status', 'invalid');
+        $this->provision($this->upsert(['password_hash' => 'plain-text']))->assertUnprocessable();
+        $this->provision(['action' => 'rename'])->assertUnprocessable();
+        // The administrator is already linked to another portal identity, so a different subject cannot claim them.
+        $this->provision($this->upsert(['email' => $this->admin->email]))->assertStatus(409)->assertJsonPath('status', 'conflict');
+        $this->assertDatabaseMissing('users', ['email' => 'new@example.test']);
+        $this->assertSame('SSO test administrator', $this->admin->fresh()->name);
+    }
+
+    public function test_deactivation_keeps_the_account_and_link_and_a_later_upsert_restores_access(): void
+    {
+        $this->provisionConfig();
+        $this->provision($this->upsert())->assertCreated();
+        $staff = User::where('email', 'new@example.test')->firstOrFail();
+
+        $this->provision(['action' => 'deactivate', 'sub' => 'portal-staff-7'], 1000)->assertOk()->assertJsonPath('status', 'deactivated');
+        $this->assertFalse((bool) $staff->fresh()->active);
+        $this->assertDatabaseHas('sso_account_links', ['subject' => 'portal-staff-7', 'user_id' => $staff->id]);
+        $this->provision(['action' => 'deactivate', 'sub' => 'nobody'])->assertStatus(202)->assertJsonPath('status', 'not_linked');
+
+        $this->provision($this->upsert(), 2000)->assertOk();
+        $this->assertTrue((bool) $staff->fresh()->active);
+        $this->assertSame(1, User::where('email', 'new@example.test')->count());
+    }
+
+    public function test_the_last_active_local_administrator_is_never_deactivated_or_demoted(): void
+    {
+        $this->provisionConfig();
+        $this->link();
+        $this->provision(['action' => 'deactivate', 'sub' => self::SUBJECT])->assertStatus(409)->assertJsonPath('status', 'last_admin');
+        $this->provision($this->upsert(['sub' => self::SUBJECT, 'email' => $this->admin->email, 'role' => 'cashier']), 1000)->assertStatus(409);
+        $this->assertSame(['admin', true], [$this->admin->fresh()->role, (bool) $this->admin->fresh()->active]);
+
+        $this->createUser(['email' => 'second-admin@example.test']);
+        $this->provision(['action' => 'deactivate', 'sub' => self::SUBJECT], 2000)->assertOk();
+        $this->assertFalse((bool) $this->admin->fresh()->active);
+    }
+
+    public function test_a_deactivated_account_loses_its_existing_password_session(): void
+    {
+        $staff = $this->createUser(['email' => 'staff@example.test', 'role' => 'cashier']);
+        $this->actingAs($staff, 'web')->getJson('/api/v1/auth/me')->assertOk();
+        $staff->forceFill(['active' => false])->save();
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->assertGuest('web');
+    }
+
+    public function test_provisioning_restores_a_soft_deleted_account_instead_of_duplicating_it(): void
+    {
+        if (! in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive(User::class), true)) {
+            $this->markTestSkipped('Local accounts here are not soft-deleted.');
+        }
+        $this->provisionConfig();
+        $staff = $this->createUser(['email' => 'new@example.test', 'role' => 'cashier']);
+        $staff->delete();
+
+        $this->provision($this->upsert())->assertOk()->assertJsonPath('status', 'updated');
+        $this->assertFalse($staff->fresh()->trashed());
+        $this->assertSame(1, User::withTrashed()->where('email', 'new@example.test')->count());
     }
 
     private function createUser(array $attributes = []): User

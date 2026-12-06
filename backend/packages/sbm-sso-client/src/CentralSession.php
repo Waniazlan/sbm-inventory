@@ -10,6 +10,8 @@ use SocialiteProviders\OpenIDConnect\Provider;
 
 class CentralSession
 {
+    public const PORTAL_ONLY_MESSAGE = 'This account signs in through the SmartBusinessManager portal. Open this app from the portal instead.';
+
     public function configured(): bool
     {
         return config('sbm-sso.enabled') && config('sbm-sso.issuer') && config('sbm-sso.client_id')
@@ -76,6 +78,14 @@ class CentralSession
         }
 
         return $user;
+    }
+
+    /** Whether this app's own password form must refuse the account because it is linked to the portal. */
+    public function passwordLoginBlocked(mixed $user): bool
+    {
+        return config('sbm-sso.block_password_login') && $this->configured() && $user !== null && $user->role !== 'admin'
+            && AccountLink::where('issuer', config('sbm-sso.issuer'))->where('application_id', config('sbm-sso.application_id'))
+                ->where('user_id', $user->getAuthIdentifier())->exists();
     }
 
     /** Create a first-time link from a verified portal email; null whenever any safety condition is unmet. */

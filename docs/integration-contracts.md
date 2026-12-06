@@ -9,7 +9,7 @@ Send `Authorization: Bearer <INVENTORY_SALES_TOKEN>`.
 - `GET /health` → `{ "status": "ok" }`.
 - `GET /products?search=...&page=1` → `{ "data": [Product], "next_page_url": null, "total": 0 }`. Up to 100 products per page. Follow pagination; searches cover SKU, name, part number, part brand, compatible phone brand/model and supplier. Only active products with a selling price are exposed to POS.
 - `GET /products/{id}` → `{ "data": Product }`.
-- Product: `id` (string containing local integer ID), `sku`, `name`, `brand`, `model` (display string), `category`, `price` and `cost` (integer sen), `stock` (integer), `compatibility` (structured phone models).
+- Product: `id` (string containing local integer ID), `sku`, `name`, `brand`, `model` (display string), `category`, `price` and `cost` (integer sen; `cost` is the unit cost of the receipt batch the next sale would consume, first-in first-out and skipping frozen stock, falling back to the latest batch and then the item's standard cost when there is no batch history), `stock` (integer), `compatibility` (structured phone models).
 - `POST /stock/validate`: `{ "items": [{ "inventory_item_id": "1", "quantity": 2 }] }` → `{ "valid": true }`. Duplicate item rows are summed. This is a point-in-time availability check, not a reservation.
 
 ## Paid sale

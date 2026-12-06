@@ -12,6 +12,6 @@ class AccountLink extends Model
 
     protected function casts(): array
     {
-        return ['application_id' => 'integer', 'branch_id' => 'integer', 'user_id' => 'integer', 'local_shop_id' => 'integer'];
+        return ['application_id' => 'integer', 'branch_id' => 'integer', 'user_id' => 'integer', 'local_shop_id' => 'integer', 'password_synced_at' => 'integer', 'provisioned_at' => 'integer'];
     }
 }

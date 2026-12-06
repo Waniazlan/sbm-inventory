@@ -31,9 +31,11 @@ class CatalogueController
         if ($r->filled('barcode')) {
             $q->where(fn ($q) => $q->where('barcode', $r->query('barcode'))->orWhereIn('id', ItemUnit::where('serial_number', $r->query('barcode'))->select('item_id')));
         }
-        if ($s = $r->query('search')) {
-            $q->where(function ($q) use ($s) {
-                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $s).'%';
+        // Each word must match some field, in any order: "lcd realme c65-4g" finds "LCD REALME 12X-5G/C65-4G,...".
+        $words = array_slice(array_unique(preg_split('/\s+/u', mb_strtolower((string) $r->query('search')), -1, PREG_SPLIT_NO_EMPTY)), 0, 10);
+        foreach ($words as $word) {
+            $q->where(function ($q) use ($word) {
+                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $word).'%';
                 foreach (['sku', 'barcode', 'name', 'brand', 'part_number'] as $c) {
                     $q->orWhere($c, 'ilike', $like);
                 }$q->orWhereIn('id', ItemUnit::where('serial_number', 'ilike', $like)->select('item_id'))->orWhereHas('phoneModels', fn ($q) => $q->where('brand', 'ilike', $like)->orWhere('name', 'ilike', $like))->orWhereHas('supplier', fn ($q) => $q->where('name', 'ilike', $like));
