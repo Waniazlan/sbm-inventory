@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { ScanBarcode } from "lucide-react";
 import { api, errorText, money } from "../api";
 import { ErrorBox, Field, Modal, Time } from "./shared";
+import { useBranchStock } from "../hooks";
 
 type Lookup = {
   match: "unit" | "product";
   status: string;
   item: {
+    id: number;
     name: string;
     sku: string;
     barcode: string | null;
@@ -38,6 +40,7 @@ export function QuickItemLookup({ close }: { close: () => void }) {
   const [barcode, setBarcode] = useState("");
   const [result, setResult] = useState<Lookup | null>(null);
   const [busy, setBusy] = useState(false);
+  const { branches } = useBranchStock(result ? [result.item.id] : []);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -159,6 +162,21 @@ export function QuickItemLookup({ close }: { close: () => void }) {
                 <dt>Available stock</dt>
                 <dd>{result.item.available_stock}</dd>
               </div>
+              {branches.map((branch) => {
+                const entry = branch.items[String(result.item.id)];
+                return (
+                  <div key={branch.name}>
+                    <dt>{branch.name}</dt>
+                    <dd>
+                      {!branch.reachable
+                        ? "Unavailable"
+                        : entry
+                          ? entry.available_stock
+                          : "Not listed"}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
             <dl className="quick-lookup-identifier">
               <div>

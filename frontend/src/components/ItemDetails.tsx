@@ -5,7 +5,8 @@ import {
   type ItemDetail,
   type SupplierStockEntry,
 } from "../api";
-import { useApp, useLoad } from "../hooks";
+import { useApp, useBranchStock, useLoad } from "../hooks";
+import { BranchStockTable } from "./BranchStock";
 import { Button, Empty, Modal, Status } from "./shared";
 import { SupplierStockEditor } from "./SupplierStockEditor";
 
@@ -28,6 +29,7 @@ export function ItemDetails({
     supplierName: string;
   } | null>(null);
   const detail = useLoad<ItemDetail>(`/items/${item.id}`);
+  const branchStock = useBranchStock([item.id]);
   const product = detail.data;
   return (
     <Modal
@@ -170,6 +172,7 @@ export function ItemDetails({
                   />
                 )}
               </section>
+              <BranchStockTable {...branchStock} itemId={item.id} />
             </>
           )}
         </Status>

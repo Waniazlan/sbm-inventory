@@ -56,6 +56,18 @@ export type Item = {
   active: boolean;
   notes: string | null;
 };
+export type BranchStockEntry = {
+  stock: number;
+  available_stock: number;
+  unit: string;
+  active: boolean;
+};
+/** Another branch's stock, keyed by this branch's item ID; items missing there are absent. */
+export type BranchStock = {
+  name: string;
+  reachable: boolean;
+  items: Record<string, BranchStockEntry>;
+};
 export type ItemUnit = {
   id: number;
   item_id: number;

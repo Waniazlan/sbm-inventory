@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BranchStockController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\ItemLookupController;
@@ -35,6 +36,7 @@ Route::prefix('v1')->group(function () {
         Route::get('items/lookup', ItemLookupController::class);
         Route::get('items/{item}', [CatalogueController::class, 'show'])->whereNumber('item');
         Route::get('items/{item}/units', [CatalogueController::class, 'units'])->whereNumber('item');
+        Route::get('branch-stock', [BranchStockController::class, 'index']);
         Route::get('movements', [StockController::class, 'index']);
         Route::post('movements', [StockController::class, 'post']);
         Route::middleware('admin')->group(function () {
@@ -72,6 +74,8 @@ Route::prefix('v1')->group(function () {
         Route::post('stock/validate', [IntegrationController::class, 'validateStock']);
         Route::post('stock/{direction}', [IntegrationController::class, 'post'])->whereIn('direction', ['in', 'out']);
     });
+    // Other branches' Inventory apps read this branch's stock; several staff pages can ask at once.
+    Route::post('peer/stock', [BranchStockController::class, 'share'])->middleware(['integration:peer', 'throttle:600,1']);
     Route::post('repair/usage/reverse', RepairUsageReversalController::class)->middleware(['integration:repair', 'throttle:120,1']);
     Route::post('repair/usage', fn (Request $r, Ledger $l) => app(IntegrationController::class)->post($r, $l, 'out'))->middleware(['integration:repair', 'throttle:120,1']);
 });

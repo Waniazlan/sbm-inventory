@@ -1856,3 +1856,14 @@ dialog.item-details-dialog[open] {
   min-height: 0;
   overflow-y: auto;
 }
+
+.branch-stock-line {
+  display: block;
+  white-space: nowrap;
+}
+.branch-stock-line b {
+  color: var(--green);
+}
+.branch-stock td:nth-child(2) {
+  white-space: nowrap;
+}

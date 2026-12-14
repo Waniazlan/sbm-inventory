@@ -1,5 +1,11 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { api, errorText, type Metadata, type User } from "./api";
+import {
+  api,
+  errorText,
+  type BranchStock,
+  type Metadata,
+  type User,
+} from "./api";
 export const Context = createContext<{
   user: User;
   meta: Metadata;
@@ -32,4 +38,32 @@ export function useLoad<T>(url: string) {
     };
   }, [url, version]);
   return { data, error, loading, reload: () => setVersion((v) => v + 1) };
+}
+
+/** Stock of these items in the other branches. Empty when no branches are set up or they cannot be read. */
+export function useBranchStock(ids: number[]) {
+  const key = ids.join(",");
+  const [branches, setBranches] = useState<BranchStock[]>([]),
+    [loading, setLoading] = useState(false);
+  useEffect(() => {
+    setBranches([]);
+    if (!key) return;
+    let live = true;
+    setLoading(true);
+    api
+      .get<{ branches: BranchStock[] }>("/branch-stock", {
+        params: { ids: key.split(",") },
+      })
+      .then((r) => {
+        if (live) setBranches(r.data.branches);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return { branches, loading };
 }
