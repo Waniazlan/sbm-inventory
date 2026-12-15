@@ -237,7 +237,7 @@ class StockCostTest extends TestCase
         $this->getJson('/api/v1/items/'.$this->item->id.'/batches')->assertForbidden();
         $this->getJson('/api/v1/items')->assertJsonMissingPath('data.0.cost')->assertJsonMissingPath('data.0.stock_value');
         $this->getJson('/api/v1/items/'.$this->item->id)->assertJsonMissingPath('cost')->assertJsonMissingPath('stock_value')
-            ->assertJsonPath('supplier_stock', fn ($rows) => collect($rows)->map(fn ($row) => array_replace(array_intersect_key($row, array_flip(['supplier_id', 'supplier_name', 'quantity'])), ['brands' => collect($row['brands'])->map(fn ($brand) => array_intersect_key($brand, array_flip(['brand', 'quantity'])))->all()]))->all() === [['supplier_id' => null, 'supplier_name' => null, 'quantity' => 1, 'brands' => [['brand' => null, 'quantity' => 1]]]])
+            ->assertJsonPath('supplier_stock', fn ($rows) => collect($rows)->map(fn ($row) => array_replace(array_intersect_key($row, array_flip(['supplier_id', 'supplier_name', 'quantity'])), ['brands' => collect($row['brands'])->map(fn ($brand) => array_intersect_key($brand, array_flip(['brand', 'quantity'])))->all()]))->all() === [['quantity' => 1, 'brands' => [['brand' => null, 'quantity' => 1]]]])
             ->assertJsonMissingPath('supplier_stock.0.unit_cost');
         $this->getJson('/api/v1/dashboard')->assertJsonPath('valuation', null);
     }

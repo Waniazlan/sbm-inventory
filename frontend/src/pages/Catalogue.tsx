@@ -67,7 +67,7 @@ export function Catalogue({ low = false }: { low?: boolean }) {
             <Search size={18} />
             <input
               aria-label="Search catalogue"
-              placeholder="Search barcode, serial, name, SKU, brand, model or supplier…"
+              placeholder={`Search barcode, serial, name, SKU, brand, model${user.role === "admin" ? " or supplier" : ""}…`}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

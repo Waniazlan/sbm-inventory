@@ -23,15 +23,17 @@ class SupplierStock
         ])->values()->all()));
     }
 
+    /** Admins get one row per supplier; technicians get a single row by part brand, without suppliers. */
     public function summary(Item $item, bool $admin): Collection
     {
         $frozen = StockAvailability::reservedByBatch($item->id);
 
-        return $this->batches($item)->groupBy(fn ($batch) => $batch->supplier_id ?? 'unknown')
+        return $this->batches($item)->groupBy(fn ($batch) => $admin ? ($batch->supplier_id ?? 'unknown') : 'all')
             ->sortBy(fn ($batches) => $batches->first()->supplier_id ?? PHP_INT_MAX)
-            ->map(fn ($batches) => [
+            ->map(fn ($batches) => ($admin ? [
                 'supplier_id' => $batches->first()->supplier_id,
                 'supplier_name' => $batches->first()->supplier?->name,
+            ] : []) + [
                 'quantity' => (int) $batches->sum('remaining_quantity'),
                 'frozen_quantity' => (int) $batches->sum(fn ($batch) => $frozen[$batch->id] ?? 0),
                 'available_quantity' => (int) $batches->sum(fn ($batch) => $batch->remaining_quantity - ($frozen[$batch->id] ?? 0)),

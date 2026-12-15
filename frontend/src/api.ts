@@ -35,9 +35,10 @@ export type Item = {
   serial_tracking: boolean;
   name: string;
   category_id: number;
-  supplier_id: number | null;
+  // Admin only: the API leaves supplier fields out for technicians.
+  supplier_id?: number | null;
   category: Named;
-  supplier: Named | null;
+  supplier?: Named | null;
   phone_models: Phone[];
   brand: string | null;
   part_number: string | null;
@@ -83,8 +84,8 @@ export type SupplierStockEntry = {
 };
 export type ItemDetail = Item & {
   supplier_stock: {
-    supplier_id: number | null;
-    supplier_name: string | null;
+    supplier_id?: number | null;
+    supplier_name?: string | null;
     quantity: number;
     available_quantity?: number;
     frozen_quantity?: number;

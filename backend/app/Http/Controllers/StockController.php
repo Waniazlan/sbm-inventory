@@ -94,7 +94,7 @@ class StockController
             if ($r->user()->role === 'admin') {
                 $d['unit_cost'] = $m->allocated_unit_cost === null ? null : (int) $m->allocated_unit_cost;
             } else {
-                unset($d['unit_cost'], $d['approval_note']);
+                unset($d['unit_cost'], $d['approval_note'], $d['supplier'], $d['supplier_id']);
             }
             unset($d['allocated_unit_cost']);
 
