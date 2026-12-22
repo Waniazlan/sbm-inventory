@@ -7,6 +7,7 @@ use App\Models\Item;
 use App\Models\ItemUnit;
 use App\Models\PhoneModel;
 use App\Models\StockBatch;
+use App\Models\StockTransferLine;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Audit;
@@ -27,24 +28,29 @@ class CatalogueController
     public static function query(Request $r)
     {
         $r->validate(['search' => 'nullable|string|max:200', 'barcode' => ['nullable', 'string', self::BARCODE_FORMAT_RULE], 'category_id' => 'nullable|integer', 'supplier_id' => 'nullable|integer']);
-        $q = Item::with(['category', 'supplier', 'phoneModels'])->withSum('batches as stock_value', DB::raw('remaining_quantity::bigint * unit_cost'));
+        // Supplier names are admin-only; the sales integration (no user) keeps supplier search.
+        $suppliers = ! $r->user() || $r->user()->role === 'admin';
+        $q = Item::with(['category', 'phoneModels'])->when($suppliers, fn ($q) => $q->with('supplier'))->withSum('batches as stock_value', DB::raw('remaining_quantity::bigint * unit_cost'));
         if ($r->filled('barcode')) {
             $q->where(fn ($q) => $q->where('barcode', $r->query('barcode'))->orWhereIn('id', ItemUnit::where('serial_number', $r->query('barcode'))->select('item_id')));
         }
         // Each word must match some field, in any order: "lcd realme c65-4g" finds "LCD REALME 12X-5G/C65-4G,...".
         $words = array_slice(array_unique(preg_split('/\s+/u', mb_strtolower((string) $r->query('search')), -1, PREG_SPLIT_NO_EMPTY)), 0, 10);
         foreach ($words as $word) {
-            $q->where(function ($q) use ($word) {
+            $q->where(function ($q) use ($word, $suppliers) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $word).'%';
                 foreach (['sku', 'barcode', 'name', 'brand', 'part_number'] as $c) {
                     $q->orWhere($c, 'ilike', $like);
-                }$q->orWhereIn('id', ItemUnit::where('serial_number', 'ilike', $like)->select('item_id'))->orWhereHas('phoneModels', fn ($q) => $q->where('brand', 'ilike', $like)->orWhere('name', 'ilike', $like))->orWhereHas('supplier', fn ($q) => $q->where('name', 'ilike', $like));
+                }$q->orWhereIn('id', ItemUnit::where('serial_number', 'ilike', $like)->select('item_id'))->orWhereHas('phoneModels', fn ($q) => $q->where('brand', 'ilike', $like)->orWhere('name', 'ilike', $like));
+                if ($suppliers) {
+                    $q->orWhereHas('supplier', fn ($q) => $q->where('name', 'ilike', $like));
+                }
             });
         }
         if ($r->filled('category_id')) {
             $q->where('category_id', $r->integer('category_id'));
         }
-        if ($r->filled('supplier_id')) {
+        if ($suppliers && $r->filled('supplier_id')) {
             $q->where('supplier_id', $r->integer('supplier_id'));
         }
         if ($r->query('status') === 'low') {
@@ -63,16 +69,17 @@ class CatalogueController
         return $q;
     }
 
-    public static function present(Item $i, bool $cost = true): array
+    /** $admin false hides cost, stock value and supplier from technicians. */
+    public static function present(Item $i, bool $admin = true): array
     {
         $d = $i->toArray();
         $d['frozen_stock'] = StockAvailability::reserved($i);
         $d['available_stock'] = $i->stock - $d['frozen_stock'];
-        if (! $cost) {
-            unset($d['cost'], $d['stock_value']);
+        if (! $admin) {
+            unset($d['cost'], $d['stock_value'], $d['supplier'], $d['supplier_id']);
         }
 
-        if ($cost) {
+        if ($admin) {
             $d['stock_value'] = (int) ($d['stock_value'] ?? 0);
         }
 
@@ -100,8 +107,9 @@ class CatalogueController
 
     public function show(Request $r, Item $item)
     {
-        $detail = self::present($item->load(['category', 'supplier', 'phoneModels'])->loadSum('batches as stock_value', DB::raw('remaining_quantity::bigint * unit_cost')), $r->user()->role === 'admin');
-        $detail['supplier_stock'] = app(SupplierStock::class)->summary($item, $r->user()->role === 'admin');
+        $admin = $r->user()->role === 'admin';
+        $detail = self::present($item->load(['category', 'phoneModels', ...($admin ? ['supplier'] : [])])->loadSum('batches as stock_value', DB::raw('remaining_quantity::bigint * unit_cost')), $admin);
+        $detail['supplier_stock'] = app(SupplierStock::class)->summary($item, $admin);
 
         return $detail;
     }
@@ -117,6 +125,7 @@ class CatalogueController
             abort_if($item->stock !== 0 || $item->batches()->where('remaining_quantity', '>', 0)->exists()
                 || ItemUnit::where('item_id', $item->id)->where('in_stock', true)->exists(),
                 422, 'This item still has stock. Issue, return or adjust the remaining stock before deleting it.');
+            abort_if(StockTransferLine::inTransit($item->id), 422, 'This item is in transit to another branch. Wait until the transfer is received, or cancel it, before deleting the item.');
             $before = $item->toArray();
             $item->update(['active' => false]);
             $item->delete();
@@ -219,6 +228,9 @@ class CatalogueController
                 if ($enableSerials && $item && StockAvailability::reserved($item) > 0) {
                     throw ValidationException::withMessages(['serial_tracking' => 'Complete Process supplier returns before enabling individual serial tracking.']);
                 }
+                if ($enableSerials && $item && StockTransferLine::inTransit($item->id)) {
+                    throw ValidationException::withMessages(['serial_tracking' => 'This item is in transit to another branch. Complete the transfer before enabling individual serial tracking.']);
+                }
                 if ($enableSerials && ($item?->stock ?? 0) > 1000) {
                     throw ValidationException::withMessages(['serial_tracking' => 'Enable tracking for products with at most 1,000 existing units.']);
                 }
@@ -252,7 +264,7 @@ class CatalogueController
 
     public function metadata(Request $r)
     {
-        return ['categories' => Category::orderBy('name')->get(), 'phone_models' => PhoneModel::orderBy('brand')->orderBy('name')->get(), 'suppliers' => Supplier::orderBy('name')->get(), 'timezone' => config('sbm.timezone'), 'valuation_method' => 'Batch cost: remaining quantity × original intake cost for each batch. Stock issues use FIFO, or the scanned unit’s own batch. Opening stock without receipt history uses its migration-time standard cost.'];
+        return ['categories' => Category::orderBy('name')->get(), 'phone_models' => PhoneModel::orderBy('brand')->orderBy('name')->get(), 'suppliers' => $r->user()->role === 'admin' ? Supplier::orderBy('name')->get() : [], 'timezone' => config('sbm.timezone'), 'valuation_method' => 'Batch cost: remaining quantity × original intake cost for each batch. Stock issues use FIFO, or the scanned unit’s own batch. Opening stock without receipt history uses its migration-time standard cost.'];
     }
 
     public function createMetadata(Request $r, string $kind)

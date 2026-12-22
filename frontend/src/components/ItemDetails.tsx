@@ -5,7 +5,8 @@ import {
   type ItemDetail,
   type SupplierStockEntry,
 } from "../api";
-import { useApp, useLoad } from "../hooks";
+import { useApp, useBranchStock, useLoad } from "../hooks";
+import { BranchStockTable } from "./BranchStock";
 import { Button, Empty, Modal, Status } from "./shared";
 import { SupplierStockEditor } from "./SupplierStockEditor";
 
@@ -21,6 +22,7 @@ export function ItemDetails({
   changed: () => void;
 }) {
   const { user, notify } = useApp();
+  const admin = user.role === "admin";
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{
     entry: SupplierStockEntry;
@@ -28,6 +30,7 @@ export function ItemDetails({
     supplierName: string;
   } | null>(null);
   const detail = useLoad<ItemDetail>(`/items/${item.id}`);
+  const branchStock = useBranchStock([item.id]);
   const product = detail.data;
   return (
     <Modal
@@ -64,7 +67,7 @@ export function ItemDetails({
                       : product.warranty_days === 0
                         ? "No warranty"
                         : `${product.warranty_days} ${product.warranty_days === 1 ? "day" : "days"}`,
-                  ...(user.role === "admin"
+                  ...(admin
                     ? { "Stock value": money(product.stock_value) }
                     : {}),
                   Notes: product.notes,
@@ -75,42 +78,43 @@ export function ItemDetails({
                   </div>
                 ))}
               </div>
-              <section
-                className="supplier-stock"
-                aria-label="Stock by supplier"
-              >
-                <h3>Stock by supplier</h3>
-                <p className="muted">
-                  Current quantities by supplier and received part brand.
-                </p>
-                {product.supplier_stock.length ? (
-                  <div className="table-scroll">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Supplier</th>
-                          <th>Part brand</th>
-                          <th>On hand</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {product.supplier_stock.flatMap((stock) =>
-                          stock.brands.map((entry) => (
-                            <tr
-                              key={JSON.stringify([
-                                stock.supplier_id,
-                                entry.brand,
-                              ])}
-                            >
-                              <td>
-                                {stock.supplier_name || "Supplier not recorded"}
-                              </td>
-                              <td>{entry.brand || "Brand not recorded"}</td>
-                              <td>
-                                <strong>
-                                  {entry.quantity} {product.unit}(s)
-                                </strong>
-                                {user.role === "admin" && (
+              {admin && (
+                <section
+                  className="supplier-stock"
+                  aria-label="Stock by supplier"
+                >
+                  <h3>Stock by supplier</h3>
+                  <p className="muted">
+                    Current quantities by supplier and received part brand.
+                  </p>
+                  {product.supplier_stock.length ? (
+                    <div className="table-scroll">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Supplier</th>
+                            <th>Part brand</th>
+                            <th>On hand</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {product.supplier_stock.flatMap((stock) =>
+                            stock.brands.map((entry) => (
+                              <tr
+                                key={JSON.stringify([
+                                  stock.supplier_id,
+                                  entry.brand,
+                                ])}
+                              >
+                                <td>
+                                  {stock.supplier_name ||
+                                    "Supplier not recorded"}
+                                </td>
+                                <td>{entry.brand || "Brand not recorded"}</td>
+                                <td>
+                                  <strong>
+                                    {entry.quantity} {product.unit}(s)
+                                  </strong>
                                   <div className="supplier-stock-actions">
                                     <Button
                                       variant="secondary"
@@ -120,7 +124,7 @@ export function ItemDetails({
                                       onClick={() =>
                                         setEditing({
                                           entry,
-                                          supplierId: stock.supplier_id,
+                                          supplierId: stock.supplier_id ?? null,
                                           supplierName:
                                             stock.supplier_name ||
                                             "Supplier not recorded",
@@ -130,46 +134,47 @@ export function ItemDetails({
                                       Edit
                                     </Button>
                                   </div>
-                                )}
-                              </td>
-                            </tr>
-                          )),
-                        )}
-                      </tbody>
-                      <tfoot>
-                        <tr>
-                          <th colSpan={2}>Total on hand</th>
-                          <th>
-                            {product.stock} {product.unit}(s)
-                          </th>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                ) : (
-                  <Empty
-                    title="No stock on hand"
-                    text="There is no remaining stock from any supplier."
-                  />
-                )}
-                {editing && (
-                  <SupplierStockEditor
-                    item={product}
-                    {...editing}
-                    onBusy={setBusy}
-                    cancel={() => {
-                      setEditing(null);
-                      detail.reload();
-                    }}
-                    done={() => {
-                      setEditing(null);
-                      detail.reload();
-                      changed();
-                      notify("Supplier stock updated.");
-                    }}
-                  />
-                )}
-              </section>
+                                </td>
+                              </tr>
+                            )),
+                          )}
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <th colSpan={2}>Total on hand</th>
+                            <th>
+                              {product.stock} {product.unit}(s)
+                            </th>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  ) : (
+                    <Empty
+                      title="No stock on hand"
+                      text="There is no remaining stock from any supplier."
+                    />
+                  )}
+                  {editing && (
+                    <SupplierStockEditor
+                      item={product}
+                      {...editing}
+                      onBusy={setBusy}
+                      cancel={() => {
+                        setEditing(null);
+                        detail.reload();
+                      }}
+                      done={() => {
+                        setEditing(null);
+                        detail.reload();
+                        changed();
+                        notify("Supplier stock updated.");
+                      }}
+                    />
+                  )}
+                </section>
+              )}
+              <BranchStockTable {...branchStock} itemId={item.id} />
             </>
           )}
         </Status>

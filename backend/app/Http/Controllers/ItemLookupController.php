@@ -33,6 +33,7 @@ class ItemLookupController
                 $movement?->type === 'sale' && $movement?->source === 'sales' => 'Sold',
                 $movement?->type === 'repair_usage' => 'Used for repair',
                 $movement?->type === 'supplier_return' => 'Returned to supplier',
+                $movement?->type === 'transfer_out' => 'Transferred to another branch',
                 default => 'Issued',
             };
         } else {

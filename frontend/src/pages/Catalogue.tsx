@@ -23,7 +23,8 @@ import {
   StockBadge,
 } from "../components/shared";
 import { StockForm } from "../components/StockForm";
-import { useApp, useLoad } from "../hooks";
+import { useApp, useBranchStock, useLoad } from "../hooks";
+import { BranchStockSummary } from "../components/BranchStock";
 export function Catalogue({ low = false }: { low?: boolean }) {
   const { user, meta } = useApp();
   const [labels, setLabels] = useState<Item | null>(null);
@@ -39,6 +40,7 @@ export function Catalogue({ low = false }: { low?: boolean }) {
   const q = useLoad<Page<Item>>(
     `/items?search=${encodeURIComponent(search)}&status=${status}&category_id=${category}&sort=${sort}&page=${page}`,
   );
+  const branchStock = useBranchStock(q.data?.data.map((i) => i.id) ?? []);
   return (
     <>
       <Heading
@@ -65,7 +67,7 @@ export function Catalogue({ low = false }: { low?: boolean }) {
             <Search size={18} />
             <input
               aria-label="Search catalogue"
-              placeholder="Search barcode, serial, name, SKU, brand, model or supplier…"
+              placeholder={`Search barcode, serial, name, SKU, brand, model${user.role === "admin" ? " or supplier" : ""}…`}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -171,6 +173,10 @@ export function Catalogue({ low = false }: { low?: boolean }) {
                             available
                           </small>
                         )}
+                        <BranchStockSummary
+                          branches={branchStock.branches}
+                          itemId={i.id}
+                        />
                       </td>
                       <td>
                         <StockBadge item={i} />

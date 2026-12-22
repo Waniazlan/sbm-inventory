@@ -282,7 +282,11 @@ export function MovementTable({
                 <td>
                   {!m.reversal &&
                     !m.reverses_id &&
-                    m.type !== "supplier_return" && (
+                    ![
+                      "supplier_return",
+                      "transfer_out",
+                      "transfer_in",
+                    ].includes(m.type) && (
                       <Button variant="quiet" onClick={() => onReverse(m)}>
                         Reverse
                       </Button>

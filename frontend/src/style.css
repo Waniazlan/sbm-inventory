@@ -1856,3 +1856,114 @@ dialog.item-details-dialog[open] {
   min-height: 0;
   overflow-y: auto;
 }
+
+.branch-stock-line {
+  display: block;
+  white-space: nowrap;
+}
+.branch-stock-line b {
+  color: var(--green);
+}
+.branch-stock td:nth-child(2) {
+  white-space: nowrap;
+}
+dialog.transfer-dialog[open] {
+  width: 720px;
+}
+.transfer-body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+}
+.transfer-body .notice,
+.transfer-body .muted,
+.transfer-body .error {
+  margin: 0;
+}
+.transfer-line {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.transfer-line-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: 14px;
+}
+.transfer-batches {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: #5d7265;
+}
+.transfer-warning {
+  color: #a65d50;
+}
+.transfer-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .transfer-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.transfer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.transfer-list > li {
+  display: grid;
+  gap: 10px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: #647463;
+  overflow-wrap: anywhere;
+}
+.transfer-list > li:last-child {
+  border-bottom: 0;
+}
+.transfer-list strong {
+  color: #4c6650;
+}
+.transfer-card-head,
+.transfer-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.transfer-card-head > span:last-child {
+  margin-left: auto;
+}
+.transfer-card-foot {
+  justify-content: space-between;
+}
+.transfer-card-lines {
+  display: grid;
+  gap: 6px;
+}
+.transfer-columns .notice,
+.transfer-none {
+  margin: 16px 24px;
+}
+.transfer-total {
+  margin-right: auto;
+  align-self: center;
+  font-size: 13px;
+  color: #46574c;
+}

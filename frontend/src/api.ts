@@ -35,9 +35,10 @@ export type Item = {
   serial_tracking: boolean;
   name: string;
   category_id: number;
-  supplier_id: number | null;
+  // Admin only: the API leaves supplier fields out for technicians.
+  supplier_id?: number | null;
   category: Named;
-  supplier: Named | null;
+  supplier?: Named | null;
   phone_models: Phone[];
   brand: string | null;
   part_number: string | null;
@@ -56,6 +57,18 @@ export type Item = {
   active: boolean;
   notes: string | null;
 };
+export type BranchStockEntry = {
+  stock: number;
+  available_stock: number;
+  unit: string;
+  active: boolean;
+};
+/** Another branch's stock, keyed by this branch's item ID; items missing there are absent. */
+export type BranchStock = {
+  name: string;
+  reachable: boolean;
+  items: Record<string, BranchStockEntry>;
+};
 export type ItemUnit = {
   id: number;
   item_id: number;
@@ -71,8 +84,8 @@ export type SupplierStockEntry = {
 };
 export type ItemDetail = Item & {
   supplier_stock: {
-    supplier_id: number | null;
-    supplier_name: string | null;
+    supplier_id?: number | null;
+    supplier_name?: string | null;
     quantity: number;
     available_quantity?: number;
     frozen_quantity?: number;
@@ -119,6 +132,52 @@ export type SupplierReturn = {
   creator: Named;
   created_at: string;
   updated_at: string;
+};
+export type TransferLine = {
+  position: number;
+  sku: string;
+  name: string;
+  unit: string;
+  serial_tracking: boolean;
+  quantity: number;
+  batches: {
+    quantity: number;
+    unit_cost: number;
+    brand: string | null;
+    supplier: string | null;
+    serials: string[];
+  }[];
+};
+export type StockTransfer = {
+  id: number;
+  direction: "in" | "out";
+  status: "in_transit" | "receiving" | "received" | "rejected" | "cancelled";
+  reference: string;
+  branch_name: string;
+  note: string | null;
+  close_reason: string | null;
+  sent_by: string | null;
+  closed_by: string | null;
+  sent_at: string;
+  closed_at: string | null;
+  lines: TransferLine[];
+};
+/** Sent here by another branch and not yet received or rejected. */
+export type IncomingTransfer = {
+  uuid: string;
+  reference: string;
+  branch: string;
+  branch_name: string;
+  note: string | null;
+  sent_by: string | null;
+  sent_at: string;
+  lines: (TransferLine & {
+    match: { id: number; sku: string; name: string; active: boolean } | null;
+  })[];
+};
+export type IncomingTransfers = {
+  branches: { host: string; name: string; reachable: boolean }[];
+  transfers: IncomingTransfer[];
 };
 export type Metadata = {
   categories: Named[];

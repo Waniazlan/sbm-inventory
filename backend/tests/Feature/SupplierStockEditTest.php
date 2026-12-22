@@ -146,4 +146,31 @@ class SupplierStockEditTest extends TestCase
         $this->getJson('/api/v1/items/'.$this->item->id)->assertOk()
             ->assertJsonMissingPath('supplier_stock.0.brands.0.latest_unit_cost')->assertJsonMissingPath('supplier_stock.0.brands.0.edit_token');
     }
+
+    public function test_technicians_never_see_supplier_names(): void
+    {
+        $this->item->update(['supplier_id' => $this->a->id]);
+        $this->receive($this->a, 2, 12000, 'Original');
+        $this->receive($this->b, 3, 15000, 'Original');
+        $this->receive($this->b, 1, 15000, 'Copy');
+        $this->getJson('/api/v1/items/'.$this->item->id)->assertJsonCount(2, 'supplier_stock')->assertJsonPath('supplier_stock.0.supplier_name', 'Supplier A');
+
+        $tech = User::create(['name' => 'Tech', 'email' => 'no-supplier-tech@example.test', 'password' => 'test-password-123', 'role' => 'technician']);
+        $this->actingAs($tech);
+        app(Ledger::class)->post(['request_key' => (string) Str::uuid(), 'kind' => 'receipt', 'reference' => 'TECH-RCV', 'reason' => 'Received stock', 'supplier_id' => $this->b->id, 'unit_cost' => 15000, 'items' => [['item_id' => $this->item->id, 'quantity' => 1]]], 'inventory', $tech->id);
+
+        $detail = $this->getJson('/api/v1/items/'.$this->item->id)->assertOk()
+            ->assertJsonMissingPath('supplier')->assertJsonMissingPath('supplier_id')
+            ->assertJsonCount(1, 'supplier_stock')->assertJsonMissingPath('supplier_stock.0.supplier_name')->assertJsonMissingPath('supplier_stock.0.supplier_id')
+            ->assertJsonPath('supplier_stock.0.quantity', 7)->assertJsonPath('supplier_stock.0.brands.0.brand', 'Copy')->assertJsonPath('supplier_stock.0.brands.0.quantity', 1)
+            ->assertJsonPath('supplier_stock.0.brands.1.brand', 'Original')->assertJsonPath('supplier_stock.0.brands.1.quantity', 5);
+        $this->assertStringNotContainsString('Supplier ', $detail->getContent());
+        foreach (['/api/v1/items', '/api/v1/metadata', '/api/v1/movements', '/api/v1/dashboard'] as $url) {
+            $this->assertStringNotContainsString('Supplier ', $this->getJson($url)->assertOk()->getContent(), $url);
+        }
+        $this->getJson('/api/v1/movements')->assertJsonPath('data.0.reference', 'TECH-RCV')->assertJsonMissingPath('data.0.supplier_id');
+        $this->getJson('/api/v1/metadata')->assertJsonPath('suppliers', []);
+        $this->getJson('/api/v1/items?search=Supplier')->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/items?search=OLED&supplier_id='.$this->b->id)->assertJsonCount(1, 'data');
+    }
 }

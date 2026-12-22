@@ -77,12 +77,23 @@ class UnitSerials
                 foreach ($orderedSerials as $serial) {
                     DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['inventory:identifier:'.$serial]);
                 }
-                if (ItemUnit::whereIn('serial_number', $serials)->exists() || Item::withTrashed()->whereIn('barcode', $serials)->exists()) {
-                    throw ValidationException::withMessages(['serials' => 'A serial number is already registered. Serial numbers must be unique in this store.']);
+                // A unit this branch transferred out keeps its serial here, so it can come back.
+                $returning = $movement->type === 'transfer_in'
+                    ? ItemUnit::where('item_id', $item->id)->whereIn('serial_number', $serials)->where('in_stock', false)
+                        ->whereIn('last_movement_id', Movement::where('type', 'transfer_out')->select('id'))->orderBy('id')->lockForUpdate()->get()->keyBy('serial_number')
+                    : collect();
+                $new = array_values(array_diff($serials, $returning->pluck('serial_number')->all()));
+                $taken = ItemUnit::whereIn('serial_number', $new)->pluck('serial_number')->merge(Item::withTrashed()->whereIn('barcode', $new)->pluck('barcode'));
+                if ($taken->isNotEmpty()) {
+                    throw ValidationException::withMessages(['serials' => 'A serial number is already registered. Serial numbers must be unique in this store.'
+                        .($movement->type === 'transfer_in' ? ' Already used here: '.$taken->take(5)->implode(', ').'.' : '')]);
+                }
+                foreach ($returning as $unit) {
+                    $unit->update(['stock_batch_id' => null]); // it joins the batch this transfer creates
                 }
                 $units = collect();
                 for ($n = 0; $n < $quantity; $n++) {
-                    $units->push(self::create($item, (int) $movement->unit_cost, $movement->supplier_id, $serials[$n] ?? null));
+                    $units->push($returning->get($serials[$n] ?? '') ?? self::create($item, (int) $movement->unit_cost, $movement->supplier_id, $serials[$n] ?? null));
                 }
             } else {
                 $units = ItemUnit::where('item_id', $item->id)->whereIn('serial_number', $serials)->orderBy('id')->lockForUpdate()->get();

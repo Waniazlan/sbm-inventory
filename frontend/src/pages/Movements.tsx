@@ -71,6 +71,8 @@ export function Movements() {
               "adjustment",
               "return",
               "supplier_return",
+              "transfer_out",
+              "transfer_in",
               "reversal",
             ].map((t) => (
               <option key={t} value={t}>
