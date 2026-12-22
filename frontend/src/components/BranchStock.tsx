@@ -54,7 +54,8 @@ export function BranchStockTable({
       ) : (
         <>
           <p className="muted">
-            Matched by SKU or barcode. Stock moves only within each branch.
+            Matched by SKU or barcode. Administrators can move stock with Branch
+            transfers.
           </p>
           <div className="table-scroll">
             <table>

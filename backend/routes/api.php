@@ -12,6 +12,7 @@ use App\Http\Controllers\RepairUsageReversalController;
 use App\Http\Controllers\ReportOverviewController;
 use App\Http\Controllers\SalesCatalogueController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\SupplierReturnController;
 use App\Services\Ledger;
 use Illuminate\Http\Request;
@@ -44,6 +45,13 @@ Route::prefix('v1')->group(function () {
             Route::get('supplier-returns', [SupplierReturnController::class, 'index']);
             Route::post('supplier-returns', [SupplierReturnController::class, 'store']);
             Route::put('supplier-returns/{supplierReturn}', [SupplierReturnController::class, 'update'])->whereNumber('supplierReturn');
+            Route::get('transfers', [StockTransferController::class, 'index']);
+            Route::post('transfers', [StockTransferController::class, 'store']);
+            Route::get('transfers/branches', [StockTransferController::class, 'branches']);
+            Route::get('transfers/incoming', [StockTransferController::class, 'incoming']);
+            Route::post('transfers/incoming/{uuid}/receive', [StockTransferController::class, 'receive'])->whereUuid('uuid');
+            Route::post('transfers/incoming/{uuid}/reject', [StockTransferController::class, 'reject'])->whereUuid('uuid');
+            Route::post('transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])->whereNumber('transfer');
             Route::get('settings/labels', [LabelSettingsController::class, 'show']);
             Route::put('settings/labels', [LabelSettingsController::class, 'update']);
             Route::post('settings/login-background', [LoginBackgroundController::class, 'store']);
@@ -76,6 +84,10 @@ Route::prefix('v1')->group(function () {
     });
     // Other branches' Inventory apps read this branch's stock; several staff pages can ask at once.
     Route::post('peer/stock', [BranchStockController::class, 'share'])->middleware(['integration:peer', 'throttle:600,1']);
+    Route::middleware(['integration:peer', 'throttle:600,1'])->group(function () {
+        Route::post('peer/transfers', [StockTransferController::class, 'peerPending']);
+        Route::post('peer/transfers/{uuid}/{step}', [StockTransferController::class, 'peerStep'])->whereUuid('uuid')->whereIn('step', ['claim', 'received', 'reject']);
+    });
     Route::post('repair/usage/reverse', RepairUsageReversalController::class)->middleware(['integration:repair', 'throttle:120,1']);
     Route::post('repair/usage', fn (Request $r, Ledger $l) => app(IntegrationController::class)->post($r, $l, 'out'))->middleware(['integration:repair', 'throttle:120,1']);
 });

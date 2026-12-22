@@ -133,6 +133,52 @@ export type SupplierReturn = {
   created_at: string;
   updated_at: string;
 };
+export type TransferLine = {
+  position: number;
+  sku: string;
+  name: string;
+  unit: string;
+  serial_tracking: boolean;
+  quantity: number;
+  batches: {
+    quantity: number;
+    unit_cost: number;
+    brand: string | null;
+    supplier: string | null;
+    serials: string[];
+  }[];
+};
+export type StockTransfer = {
+  id: number;
+  direction: "in" | "out";
+  status: "in_transit" | "receiving" | "received" | "rejected" | "cancelled";
+  reference: string;
+  branch_name: string;
+  note: string | null;
+  close_reason: string | null;
+  sent_by: string | null;
+  closed_by: string | null;
+  sent_at: string;
+  closed_at: string | null;
+  lines: TransferLine[];
+};
+/** Sent here by another branch and not yet received or rejected. */
+export type IncomingTransfer = {
+  uuid: string;
+  reference: string;
+  branch: string;
+  branch_name: string;
+  note: string | null;
+  sent_by: string | null;
+  sent_at: string;
+  lines: (TransferLine & {
+    match: { id: number; sku: string; name: string; active: boolean } | null;
+  })[];
+};
+export type IncomingTransfers = {
+  branches: { host: string; name: string; reachable: boolean }[];
+  transfers: IncomingTransfer[];
+};
 export type Metadata = {
   categories: Named[];
   suppliers: Named[];

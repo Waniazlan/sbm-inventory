@@ -43,6 +43,7 @@ class StockController
         $d = $r->validate($rules);
         if ($d['kind'] === 'reversal') {
             abort_if(Movement::whereKey($d['movement_id'])->where('type', 'supplier_return')->exists(), 422, 'Update the return status on the Supplier returns page to change its stock state.');
+            abort_if(Movement::whereKey($d['movement_id'])->whereIn('type', ['transfer_out', 'transfer_in'])->exists(), 422, 'Use the Branch transfers page. Cancel a transfer that is still in transit, or send received stock back with a new transfer.');
         }
         if ($d['kind'] === 'receipt') {
             abort_unless(! empty($d['supplier_id']) || ! empty($d['reference']), 422, 'A receipt requires a supplier or reference.');

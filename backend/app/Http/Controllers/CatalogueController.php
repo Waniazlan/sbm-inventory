@@ -7,6 +7,7 @@ use App\Models\Item;
 use App\Models\ItemUnit;
 use App\Models\PhoneModel;
 use App\Models\StockBatch;
+use App\Models\StockTransferLine;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Audit;
@@ -124,6 +125,7 @@ class CatalogueController
             abort_if($item->stock !== 0 || $item->batches()->where('remaining_quantity', '>', 0)->exists()
                 || ItemUnit::where('item_id', $item->id)->where('in_stock', true)->exists(),
                 422, 'This item still has stock. Issue, return or adjust the remaining stock before deleting it.');
+            abort_if(StockTransferLine::inTransit($item->id), 422, 'This item is in transit to another branch. Wait until the transfer is received, or cancel it, before deleting the item.');
             $before = $item->toArray();
             $item->update(['active' => false]);
             $item->delete();
@@ -225,6 +227,9 @@ class CatalogueController
                 $enableSerials = ($d['serial_tracking'] ?? false) && ! $item?->serial_tracking;
                 if ($enableSerials && $item && StockAvailability::reserved($item) > 0) {
                     throw ValidationException::withMessages(['serial_tracking' => 'Complete Process supplier returns before enabling individual serial tracking.']);
+                }
+                if ($enableSerials && $item && StockTransferLine::inTransit($item->id)) {
+                    throw ValidationException::withMessages(['serial_tracking' => 'This item is in transit to another branch. Complete the transfer before enabling individual serial tracking.']);
                 }
                 if ($enableSerials && ($item?->stock ?? 0) > 1000) {
                     throw ValidationException::withMessages(['serial_tracking' => 'Enable tracking for products with at most 1,000 existing units.']);

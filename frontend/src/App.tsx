@@ -12,6 +12,7 @@ import {
   Package,
   Plug,
   Settings,
+  Truck,
   TriangleAlert,
   UserRound,
   X,
@@ -36,6 +37,7 @@ import { Overview } from "./pages/Overview";
 import { Reports } from "./pages/Reports";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SupplierReturns } from "./pages/SupplierReturns";
+import { Transfers } from "./pages/Transfers";
 import { Profile } from "./pages/Profile";
 import { Avatar } from "./components/Avatar";
 export { Login } from "./pages/Login";
@@ -109,6 +111,7 @@ export function Shell({
       icon: Undo2,
       admin: true,
     },
+    { to: "/transfers", name: "Branch transfers", icon: Truck, admin: true },
     { to: "/movements", name: "Movement ledger", icon: ArrowLeftRight },
     { to: "/low-stock", name: "Low-stock watch", icon: TriangleAlert },
     { to: "/reports", name: "Reports", icon: BarChart3, admin: true },
@@ -230,6 +233,7 @@ export function Shell({
                         path="/supplier-returns"
                         element={<SupplierReturns />}
                       />
+                      <Route path="/transfers" element={<Transfers />} />
                       <Route path="/reports" element={<Reports />} />
                       <Route path="/settings" element={<SettingsPage />} />
                       <Route path="/integrations" element={<Integrations />} />

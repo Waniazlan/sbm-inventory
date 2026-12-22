@@ -52,7 +52,9 @@ class StockCosts
         }
 
         if ($movement->delta > 0 && $movement->type !== 'return') {
-            $batch = StockBatch::create(['item_id' => $item->id, 'receipt_movement_id' => $movement->exists ? $movement->id : null, 'supplier_id' => $movement->supplier_id, 'reference' => $movement->reference, 'batch' => $movement->batch, 'cost_source' => $movement->type === 'receipt' ? 'receipt' : 'adjustment', 'unit_cost' => $movement->unit_cost ?? $item->cost, 'quantity' => $movement->quantity, 'remaining_quantity' => 0, 'received_at' => $movement->occurred_at]);
+            $batch = StockBatch::create(['item_id' => $item->id, 'receipt_movement_id' => $movement->exists ? $movement->id : null, 'supplier_id' => $movement->supplier_id, 'reference' => $movement->reference, 'batch' => $movement->batch, 'cost_source' => match ($movement->type) {
+                'receipt' => 'receipt', 'transfer_in' => 'transfer', default => 'adjustment'
+            }, 'unit_cost' => $movement->unit_cost ?? $item->cost, 'quantity' => $movement->quantity, 'remaining_quantity' => 0, 'received_at' => $movement->occurred_at]);
 
             return [['batch' => $batch, 'quantity' => $movement->quantity, 'return_of_id' => null]];
         }
