@@ -69,6 +69,21 @@ export type BranchStock = {
   reachable: boolean;
   items: Record<string, BranchStockEntry>;
 };
+/** An item in another branch's catalogue; `here` is this branch's item with the same SKU. */
+export type BranchItem = {
+  sku: string;
+  barcode: string | null;
+  name: string;
+  category: string | null;
+  unit: string;
+  available_stock: number;
+  here: { name: string; deleted: boolean } | null;
+};
+export type BranchItems = {
+  name: string;
+  reachable: boolean;
+  items: BranchItem[];
+};
 export type ItemUnit = {
   id: number;
   item_id: number;

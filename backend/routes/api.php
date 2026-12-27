@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BranchItemController;
 use App\Http\Controllers\BranchStockController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\IntegrationController;
@@ -57,6 +58,7 @@ Route::prefix('v1')->group(function () {
             Route::post('settings/login-background', [LoginBackgroundController::class, 'store']);
             Route::delete('settings/login-background', [LoginBackgroundController::class, 'destroy']);
             Route::get('items/{item}/batches', [CatalogueController::class, 'batches'])->whereNumber('item');
+            Route::get('items/branch-search', [BranchItemController::class, 'index']);
             Route::post('items', [CatalogueController::class, 'save']);
             Route::post('items/generate-barcode', [CatalogueController::class, 'generateBarcode']);
             Route::put('items/{item}/supplier-stock', [CatalogueController::class, 'editSupplierStock'])->whereNumber('item');
@@ -85,6 +87,7 @@ Route::prefix('v1')->group(function () {
     // Other branches' Inventory apps read this branch's stock; several staff pages can ask at once.
     Route::post('peer/stock', [BranchStockController::class, 'share'])->middleware(['integration:peer', 'throttle:600,1']);
     Route::middleware(['integration:peer', 'throttle:600,1'])->group(function () {
+        Route::post('peer/items', [BranchItemController::class, 'share']);
         Route::post('peer/transfers', [StockTransferController::class, 'peerPending']);
         Route::post('peer/transfers/{uuid}/{step}', [StockTransferController::class, 'peerStep'])->whereUuid('uuid')->whereIn('step', ['claim', 'received', 'reject']);
     });

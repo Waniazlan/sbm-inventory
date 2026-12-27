@@ -11,6 +11,7 @@ use App\Models\StockTransferLine;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Audit;
+use App\Services\BranchItems;
 use App\Services\StockAvailability;
 use App\Services\StockCosts;
 use App\Services\SupplierStock;
@@ -198,13 +199,18 @@ class CatalogueController
             'barcode.regex' => 'The barcode must contain 1–500 characters without line breaks or control characters.',
             'barcode.unique' => 'This barcode is already assigned to another item.',
         ]);
-        // SKUs are assigned on creation and cannot be changed through the API.
+        // SKUs are assigned on creation, or taken from the same product in another branch, and never change afterwards.
         $d = $r->validate(['name' => 'required|string|max:200', 'category_id' => 'required|exists:categories,id', 'supplier_id' => 'nullable|exists:suppliers,id', 'brand' => 'nullable|string|max:100', 'part_number' => 'nullable|string|max:100', 'colour' => 'nullable|string|max:80', 'capacity' => 'nullable|string|max:80', 'grade' => 'nullable|string|max:80', 'unit' => 'required|in:piece,set,pack', 'cost' => 'sometimes|integer|min:0|max:100000000', 'price' => 'nullable|integer|min:0|max:100000000', 'minimum_stock' => 'required|integer|min:0|max:100000000', 'active' => 'required|boolean', 'notes' => 'nullable|string|max:2000', 'phone_model_ids' => 'present|array|max:100', 'phone_model_ids.*' => 'required|integer|distinct|exists:phone_models,id']);
 
         $d = array_merge($d, $barcode, $r->validate([
             'serial_tracking' => 'sometimes|boolean',
             'warranty_days' => 'nullable|integer|min:0|max:36500',
         ]));
+        $branchSku = $item ? null : ($r->validate(['branch_sku' => 'nullable|string|min:2|max:255'])['branch_sku'] ?? null);
+        if ($branchSku !== null) {
+            app(BranchItems::class)->confirmSku($branchSku);
+            $d['sku'] = $branchSku;
+        }
 
         try {
             return DB::transaction(function () use ($d, $item) {
@@ -257,6 +263,9 @@ class CatalogueController
             // A second save can claim the same barcode after request validation.
             if (str_contains($e->getMessage(), 'items_barcode_unique')) {
                 throw ValidationException::withMessages(['barcode' => 'This barcode is already assigned to another item.']);
+            }
+            if (str_contains($e->getMessage(), 'items_sku_unique')) {
+                throw ValidationException::withMessages(['branch_sku' => 'This SKU is already in this branch’s catalogue.']);
             }
             throw $e;
         }

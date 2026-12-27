@@ -1967,3 +1967,40 @@ dialog.transfer-dialog[open] {
   font-size: 13px;
   color: #46574c;
 }
+
+.branch-search .form-help {
+  margin: 6px 0 0;
+}
+.branch-search h4 {
+  margin: 12px 0 4px;
+}
+.branch-search ul {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.branch-search li,
+.branch-search-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.branch-search li {
+  padding: 8px 0;
+  border-top: 1px solid #e0e8de;
+}
+.branch-search li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.branch-search li small {
+  display: block;
+  color: var(--muted);
+}
+.branch-search .button,
+.branch-search-selected .button {
+  flex-shrink: 0;
+}

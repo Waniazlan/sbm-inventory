@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { Camera } from "lucide-react";
 import { BarcodeScanner } from "./BarcodeScanner";
+import { BranchItemSearch } from "./BranchItemSearch";
 import { BARCODE_MAX_LENGTH, BARCODE_PATTERN } from "../lib/barcode";
 
-import { api, errorText, label, type Item } from "../api";
+import { api, errorText, label, type BranchItem, type Item } from "../api";
 
 import { Button, ErrorBox, Field, Modal } from "../components/shared";
 import { useApp } from "../hooks";
@@ -18,18 +19,35 @@ export function ItemForm({
 }) {
   const { meta, notify } = useApp();
   const [barcode, setBarcode] = useState(item?.barcode || "");
+  const [name, setName] = useState(item?.name || ""),
+    [category, setCategory] = useState(String(item?.category_id || "")),
+    [unit, setUnit] = useState<string>(item?.unit || "piece");
+  const [shared, setShared] = useState<BranchItem | null>(null);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [phones, setPhones] = useState<number[]>(
     item?.phone_models.map((p) => p.id) || [],
   );
+  /** The same product in another branch: keep its SKU, and start from its details. */
+  function choose(next: BranchItem | null) {
+    if (barcode === (shared?.barcode ?? "")) setBarcode(next?.barcode ?? "");
+    setShared(next);
+    if (!next) return;
+    setName(next.name);
+    setUnit(next.unit);
+    const match = meta.categories.find(
+      (c) => c.name.toLowerCase() === next.category?.toLowerCase(),
+    );
+    if (match) setCategory(String(match.id));
+  }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const text = (k: string) => String(form.get(k) || "");
     const d = {
       barcode: barcode || null,
+      ...(shared && { branch_sku: shared.sku }),
       serial_tracking: form.get("serial_tracking") === "on",
       name: text("name"),
       category_id: Number(text("category_id")),
@@ -79,12 +97,16 @@ export function ItemForm({
         <form onSubmit={submit}>
           <ErrorBox message={error} />
           <fieldset disabled={busy} className="form-grid">
+            {!item && (
+              <BranchItemSearch name={name} selected={shared} select={choose} />
+            )}
             <Field label="Item name" wide>
               <input
                 name="name"
                 required
                 maxLength={200}
-                defaultValue={item?.name}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. iPhone 13 OLED display"
               />
             </Field>
@@ -158,7 +180,8 @@ export function ItemForm({
               <select
                 name="category_id"
                 required
-                defaultValue={item?.category_id || ""}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
               >
                 <option value="">Select category</option>
                 {meta.categories.map((c) => (
@@ -201,7 +224,11 @@ export function ItemForm({
               />
             </Field>
             <Field label="Unit">
-              <select name="unit" defaultValue={item?.unit || "piece"}>
+              <select
+                name="unit"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+              >
                 <option>piece</option>
                 <option>set</option>
                 <option>pack</option>
