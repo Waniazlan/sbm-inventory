@@ -85,6 +85,16 @@ export type BranchItems = {
   reachable: boolean;
   items: BranchItem[];
 };
+/** What a sync adds, or added, between this branch and another one. */
+export type BranchSync = {
+  name: string;
+  reachable: boolean;
+  here: { sku: string; name: string }[];
+  there: { sku: string; name: string }[];
+  check: { sku: string; name: string; reason: string }[];
+  remaining: number;
+  error: string | null;
+};
 export type ItemUnit = {
   id: number;
   item_id: number;

@@ -2018,3 +2018,27 @@ dialog.transfer-dialog[open] {
 .branch-add .row-actions {
   justify-content: flex-end;
 }
+
+.sync-items {
+  margin-top: 10px;
+}
+.sync-items summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sync-items ul {
+  max-height: 220px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.sync-items li {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.sync-items li small {
+  display: block;
+  color: var(--muted);
+}

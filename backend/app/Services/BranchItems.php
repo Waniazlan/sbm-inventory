@@ -24,6 +24,23 @@ class BranchItems
 {
     public const LIMIT = 10;
 
+    /** An item as branches send it to each other. */
+    public const RULES = [
+        'sku' => 'required|string|min:2|max:255', 'barcode' => 'present|nullable|string|max:500', 'name' => 'required|string|max:200',
+        'category' => 'required|string|max:150', 'unit' => 'required|in:piece,set,pack', 'serial_tracking' => 'required|boolean',
+        'price' => 'present|nullable|integer|min:0|max:100000000', 'warranty_days' => 'present|nullable|integer|min:0|max:36500',
+        'brand' => 'present|nullable|string|max:100', 'part_number' => 'present|nullable|string|max:100', 'colour' => 'present|nullable|string|max:80',
+        'capacity' => 'present|nullable|string|max:80', 'grade' => 'present|nullable|string|max:80',
+        'phone_models' => 'present|array|max:100', 'phone_models.*.brand' => 'required|string|max:100', 'phone_models.*.name' => 'required|string|max:150',
+        'branch' => 'required|string|max:255', 'by' => 'required|string|max:150',
+    ];
+
+    public static function describe(Item $item): array
+    {
+        return $item->only(['sku', 'barcode', 'name', 'unit', 'serial_tracking', 'price', 'warranty_days', 'brand', 'part_number', 'colour', 'capacity', 'grade'])
+            + ['category' => $item->category?->name, 'phone_models' => $item->phoneModels->map->only(['brand', 'name'])->values()->all()];
+    }
+
     /** What this branch tells its peers: active items matching every word by SKU, name or barcode; an exact SKU first. */
     public static function share(string $search): array
     {
@@ -93,8 +110,7 @@ class BranchItems
         }
         try {
             $response = Http::acceptJson()->withToken(config('sbm.peer_token'))->connectTimeout(3)->timeout(10)->post($peer['url'].'/api/v1/peer/items/create', [
-                ...$item->only(['sku', 'barcode', 'name', 'unit', 'serial_tracking', 'price', 'warranty_days', 'brand', 'part_number', 'colour', 'capacity', 'grade']),
-                'category' => $item->category->name, 'phone_models' => $item->phoneModels->map->only(['brand', 'name'])->all(),
+                ...self::describe($item),
                 'branch' => TransferPeers::ownHost(), 'by' => mb_substr((string) auth()->user()?->name, 0, 150) ?: 'Administrator',
             ]);
         } catch (ConnectionException) {

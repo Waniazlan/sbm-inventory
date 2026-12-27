@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { RefreshCw, Search, Send } from "lucide-react";
+import { ArrowLeftRight, RefreshCw, Search, Send } from "lucide-react";
 import {
   label,
   type IncomingTransfer,
@@ -15,6 +15,7 @@ import {
   Status,
   Time,
 } from "../components/shared";
+import { SyncItems } from "../components/SyncItems";
 import { TransferDetails } from "../components/TransferDetails";
 import { TransferForm } from "../components/TransferForm";
 import { TransferReview } from "../components/TransferReview";
@@ -90,6 +91,7 @@ export function Transfers() {
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [sending, setSending] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [review, setReview] = useState<IncomingTransfer | null>(null);
   const [details, setDetails] = useState<StockTransfer | null>(null);
   const incoming = useLoad<IncomingTransfers>("/transfers/incoming");
@@ -112,12 +114,16 @@ export function Transfers() {
             <Button variant="secondary" onClick={refresh}>
               <RefreshCw size={16} /> Refresh
             </Button>
+            <Button variant="secondary" onClick={() => setSyncing(true)}>
+              <ArrowLeftRight size={16} /> Sync items
+            </Button>
             <Button onClick={() => setSending(true)}>
               <Send size={16} /> Send stock
             </Button>
           </>
         }
       />
+      {syncing && <SyncItems close={() => setSyncing(false)} />}
       <div className="transfer-columns">
         <section className="panel" aria-label="Waiting for you">
           <div className="panel-title">
