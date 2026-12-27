@@ -2019,26 +2019,186 @@ dialog.transfer-dialog[open] {
   justify-content: flex-end;
 }
 
-.sync-items {
-  margin-top: 10px;
+dialog.sync-dialog[open] {
+  width: 620px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-.sync-items summary {
+.sync-dialog > .modal-head,
+.sync-dialog > .modal-footer {
+  flex-shrink: 0;
+}
+.sync-body {
+  min-height: 0;
+  padding: 20px 24px;
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 16px;
+  overflow-y: auto;
+}
+.sync-body .error {
+  margin: 0;
+}
+.sync-loading {
+  padding: 44px 0;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  color: var(--green);
+}
+.sync-loading p,
+.sync-help {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.sync-spin {
+  animation: sync-spin 0.9s linear infinite;
+}
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-spin {
+    animation: none;
+  }
+}
+.sync-branch {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.sync-branch header {
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f7faf7;
+  color: var(--green);
+}
+.sync-branch h3 {
+  flex: 1;
+  min-width: 0;
+  color: #26372e;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.sync-branch .badge {
+  font-size: 11px;
+}
+.sync-branch > .error {
+  margin: 12px 16px;
+}
+.sync-note {
+  padding: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sync-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.sync-branch .sync-note,
+.sync-group {
+  border-top: 1px solid var(--border);
+}
+.sync-group summary {
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   cursor: pointer;
-  font-weight: 600;
+  list-style: none;
 }
-.sync-items ul {
-  max-height: 220px;
-  margin: 6px 0 0;
-  padding: 0;
+.sync-group summary::-webkit-details-marker {
+  display: none;
+}
+.sync-group summary:hover {
+  background: #fafcf9;
+}
+.sync-group summary:focus-visible {
+  outline: 3px solid #77ad89;
+  outline-offset: -3px;
+}
+.sync-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #eef4ef;
+  color: var(--green);
+}
+.sync-done .sync-icon {
+  background: var(--green);
+  color: #fff;
+}
+.sync-check .sync-icon {
+  background: #fdf3e1;
+  color: #946214;
+}
+.sync-group-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.sync-group small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sync-count {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sync-chevron {
+  flex-shrink: 0;
+  color: #89948d;
+  transition: transform 0.15s;
+}
+.sync-group[open] .sync-chevron {
+  transform: rotate(180deg);
+}
+.sync-group ul {
+  max-height: 230px;
+  margin: 0;
+  padding: 0 16px 6px 62px;
   overflow-y: auto;
   list-style: none;
 }
-.sync-items li {
-  padding: 6px 0;
-  border-top: 1px solid var(--border);
+.sync-group li {
+  padding: 9px 0;
+  display: grid;
+  gap: 3px;
+  border-top: 1px solid #eef2ee;
   overflow-wrap: anywhere;
 }
-.sync-items li small {
-  display: block;
-  color: var(--muted);
+.sync-group li strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.sync-group li p {
+  color: #946214;
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 600px) {
+  .sync-body {
+    padding: 16px;
+  }
+  .sync-group ul {
+    padding-left: 16px;
+  }
 }
