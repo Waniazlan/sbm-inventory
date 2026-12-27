@@ -34,7 +34,7 @@ class BranchStock
 
     /**
      * @param  Collection<int, Item>  $items
-     * @return array<int, array{name: string, reachable: bool, items: object}> one entry per configured branch
+     * @return array<int, array{name: string, host: string, reachable: bool, items: object}> one entry per configured branch
      */
     public function forItems(Collection $items): array
     {
@@ -61,7 +61,7 @@ class BranchStock
             $rows = $response instanceof Response && $response->successful() ? $response->json('data') : null;
             if (! is_array($rows)) {
                 Log::warning('Branch stock unavailable', ['branch' => $peer['name'], 'result' => $response instanceof Response ? $response->status() : get_debug_type($response)]);
-                $branches[] = ['name' => $peer['name'], 'reachable' => false, 'items' => (object) []];
+                $branches[] = ['name' => $peer['name'], 'host' => (string) PortalBranchNames::host($peer['url']), 'reachable' => false, 'items' => (object) []];
 
                 continue;
             }
@@ -84,7 +84,7 @@ class BranchStock
                     ];
                 }
             }
-            $branches[] = ['name' => $peer['name'], 'reachable' => true, 'items' => (object) $matched];
+            $branches[] = ['name' => $peer['name'], 'host' => (string) PortalBranchNames::host($peer['url']), 'reachable' => true, 'items' => (object) $matched];
         }
 
         return $branches;

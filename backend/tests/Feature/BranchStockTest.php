@@ -107,7 +107,7 @@ class BranchStockTest extends TestCase
 
         $this->getJson('/api/v1/branch-stock?'.http_build_query(['ids' => [$this->screen->id, $this->battery->id, $missing->id]]))
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
-            ->assertExactJson(['branches' => [['name' => 'Kok Lanas', 'reachable' => true, 'items' => [
+            ->assertExactJson(['branches' => [['name' => 'Kok Lanas', 'host' => 'inventory2.example.test', 'reachable' => true, 'items' => [
                 (string) $this->screen->id => ['stock' => 5, 'available_stock' => 4, 'unit' => 'piece', 'active' => true],
                 (string) $this->battery->id => ['stock' => 1, 'available_stock' => 1, 'unit' => 'set', 'active' => false],
             ]]]]);

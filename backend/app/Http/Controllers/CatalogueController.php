@@ -181,7 +181,8 @@ class CatalogueController
             ->orderByDesc('item_units.id')->paginate(50);
     }
 
-    public function save(Request $r, ?Item $item = null)
+    /** @param  string|null  $sku  a new item's SKU when another branch sent the item, which needs no confirmation */
+    public function save(Request $r, ?Item $item = null, ?string $sku = null)
     {
         // Blank barcodes on new products are allocated by the store.
         if (! $item && ! $r->filled('barcode')) {
@@ -210,6 +211,8 @@ class CatalogueController
         if ($branchSku !== null) {
             app(BranchItems::class)->confirmSku($branchSku);
             $d['sku'] = $branchSku;
+        } elseif (! $item && $sku !== null) {
+            $d['sku'] = $sku;
         }
 
         try {

@@ -174,7 +174,16 @@ export function ItemDetails({
                   )}
                 </section>
               )}
-              <BranchStockTable {...branchStock} itemId={item.id} />
+              <BranchStockTable
+                branches={branchStock.branches}
+                loading={branchStock.loading}
+                itemId={item.id}
+                canAdd={admin && product.active}
+                added={() => {
+                  branchStock.reload();
+                  changed();
+                }}
+              />
             </>
           )}
         </Status>

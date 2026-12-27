@@ -2004,3 +2004,17 @@ dialog.transfer-dialog[open] {
 .branch-search-selected .button {
   flex-shrink: 0;
 }
+
+.branch-stock td.muted .button {
+  margin-left: 12px;
+}
+.branch-add {
+  margin-top: 8px;
+  white-space: normal;
+}
+.branch-add p {
+  margin: 0 0 10px;
+}
+.branch-add .row-actions {
+  justify-content: flex-end;
+}

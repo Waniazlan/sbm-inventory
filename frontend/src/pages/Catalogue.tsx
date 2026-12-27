@@ -268,7 +268,10 @@ export function Catalogue({ low = false }: { low?: boolean }) {
         <ItemDetails
           key={detail.id}
           item={detail}
-          changed={q.reload}
+          changed={() => {
+            q.reload();
+            branchStock.reload();
+          }}
           close={() => setDetail(null)}
           issue={(item) => {
             setStock({ kind: "manual_out", item });

@@ -44,7 +44,8 @@ export function useLoad<T>(url: string) {
 export function useBranchStock(ids: number[]) {
   const key = ids.join(",");
   const [branches, setBranches] = useState<BranchStock[]>([]),
-    [loading, setLoading] = useState(false);
+    [loading, setLoading] = useState(false),
+    [version, setVersion] = useState(0);
   useEffect(() => {
     setBranches([]);
     if (!key) return;
@@ -64,6 +65,6 @@ export function useBranchStock(ids: number[]) {
     return () => {
       live = false;
     };
-  }, [key]);
-  return { branches, loading };
+  }, [key, version]);
+  return { branches, loading, reload: () => setVersion((v) => v + 1) };
 }

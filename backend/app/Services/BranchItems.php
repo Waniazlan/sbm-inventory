@@ -2,17 +2,23 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\CatalogueController;
+use App\Models\Category;
 use App\Models\Item;
+use App\Models\PhoneModel;
 use App\Models\StockReservation;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Finds items in the other branches' catalogues, so a product added here can keep the SKU it already has there.
- * Branches share descriptions and quantities only, never costs or suppliers.
+ * An item can also be added to another branch from here. Branches never share costs or suppliers.
  */
 class BranchItems
 {
@@ -74,9 +80,68 @@ class BranchItems
             : $sku.' was not found in another branch. Search again, or save with a new SKU.');
     }
 
-    private function refuse(string $message): never
+    /**
+     * Adds this item to another branch's catalogue. Asking again after a lost reply is safe.
+     *
+     * @return array{branch: string, created: bool} created is false when that branch already had the SKU
+     */
+    public function send(Item $item, string $host): array
     {
-        throw ValidationException::withMessages(['branch_sku' => $message]);
+        $peer = app(TransferPeers::class)->find($host);
+        if (! $item->active) {
+            $this->refuse('Activate this item before adding it to another branch.', 'item');
+        }
+        try {
+            $response = Http::acceptJson()->withToken(config('sbm.peer_token'))->connectTimeout(3)->timeout(10)->post($peer['url'].'/api/v1/peer/items/create', [
+                ...$item->only(['sku', 'barcode', 'name', 'unit', 'serial_tracking', 'price', 'warranty_days', 'brand', 'part_number', 'colour', 'capacity', 'grade']),
+                'category' => $item->category->name, 'phone_models' => $item->phoneModels->map->only(['brand', 'name'])->all(),
+                'branch' => TransferPeers::ownHost(), 'by' => mb_substr((string) auth()->user()?->name, 0, 150) ?: 'Administrator',
+            ]);
+        } catch (ConnectionException) {
+            $response = null;
+        }
+        if ($response?->status() === 422) {
+            $this->refuse($peer['name'].': '.($response->json('message') ?: 'The item was refused.'), 'item');
+        }
+        if (! $response?->successful() || ! is_bool($response->json('created'))) {
+            Log::warning('Item not added to branch', ['branch' => $peer['name'], 'sku' => $item->sku, 'status' => $response?->status()]);
+            abort(503, 'Could not confirm with '.$peer['name'].'. Try again shortly.');
+        }
+        Audit::record('item.sent_to_branch', (string) $item->id, ['sku' => $item->sku, 'branch' => $peer['name'], 'created' => $response->json('created')]);
+
+        return ['branch' => $peer['name'], 'created' => $response->json('created')];
+    }
+
+    /** Adds an item another branch sent, without stock. False when this branch already has its SKU. */
+    public function receive(array $data): bool
+    {
+        return DB::transaction(function () use ($data) {
+            DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['inventory:branch-item:'.$data['sku']]);
+            if ($item = Item::withTrashed()->where('sku', $data['sku'])->first()) {
+                if ($item->trashed()) {
+                    $this->refuse($data['sku'].' belongs to a deleted item in this branch and cannot be used again.', 'sku');
+                }
+
+                return false;
+            }
+            $category = Category::whereRaw('lower(name) = ?', [mb_strtolower($data['category'])])->first();
+            if (! $category) {
+                $category = Category::create(['name' => $data['category']]);
+                Audit::record('categories.created', (string) $category->id, ['name' => $category->name, 'branch' => $data['branch'], 'by' => $data['by']], 'branch');
+            }
+            $phones = array_filter(array_map(fn (array $phone) => PhoneModel::where('brand', $phone['brand'])->where('name', $phone['name'])->value('id'), $data['phone_models']));
+            $item = app(CatalogueController::class)->save(new Request([
+                'category_id' => $category->id, 'phone_model_ids' => array_values(array_unique($phones)), 'minimum_stock' => 0, 'active' => true,
+            ] + $data), null, $data['sku']);
+            Audit::record('item.received_from_branch', (string) $item->id, ['sku' => $item->sku, 'branch' => $data['branch'], 'by' => $data['by']], 'branch');
+
+            return true;
+        });
+    }
+
+    private function refuse(string $message, string $field = 'branch_sku'): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
     }
 
     /** @return array<int, array{name: string, reachable: bool, items: array}> */

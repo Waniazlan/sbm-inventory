@@ -59,6 +59,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('settings/login-background', [LoginBackgroundController::class, 'destroy']);
             Route::get('items/{item}/batches', [CatalogueController::class, 'batches'])->whereNumber('item');
             Route::get('items/branch-search', [BranchItemController::class, 'index']);
+            Route::post('items/{item}/branches', [BranchItemController::class, 'send'])->whereNumber('item');
             Route::post('items', [CatalogueController::class, 'save']);
             Route::post('items/generate-barcode', [CatalogueController::class, 'generateBarcode']);
             Route::put('items/{item}/supplier-stock', [CatalogueController::class, 'editSupplierStock'])->whereNumber('item');
@@ -88,6 +89,7 @@ Route::prefix('v1')->group(function () {
     Route::post('peer/stock', [BranchStockController::class, 'share'])->middleware(['integration:peer', 'throttle:600,1']);
     Route::middleware(['integration:peer', 'throttle:600,1'])->group(function () {
         Route::post('peer/items', [BranchItemController::class, 'share']);
+        Route::post('peer/items/create', [BranchItemController::class, 'receive']);
         Route::post('peer/transfers', [StockTransferController::class, 'peerPending']);
         Route::post('peer/transfers/{uuid}/{step}', [StockTransferController::class, 'peerStep'])->whereUuid('uuid')->whereIn('step', ['claim', 'received', 'reject']);
     });

@@ -66,6 +66,7 @@ export type BranchStockEntry = {
 /** Another branch's stock, keyed by this branch's item ID; items missing there are absent. */
 export type BranchStock = {
   name: string;
+  host: string;
   reachable: boolean;
   items: Record<string, BranchStockEntry>;
 };
